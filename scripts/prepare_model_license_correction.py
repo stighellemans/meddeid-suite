@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import shutil
 from pathlib import Path
 
+from model_checksums import sha256_file, verify_model_directory
 
 ROOT = Path(__file__).resolve().parents[1]
 EXCEPTION = ROOT / "MEDDEID-PRIVATE-FINE-TUNING-EXCEPTION-1.0.txt"
@@ -17,14 +17,6 @@ MUTABLE = {
     "CHECKSUMS.sha256",
     "MEDDEID-PRIVATE-FINE-TUNING-EXCEPTION-1.0.txt",
 }
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def files(root: Path) -> dict[str, Path]:
@@ -72,9 +64,10 @@ def main() -> None:
     shutil.copy2(EXCEPTION, output / EXCEPTION.name)
     write_checksums(output)
 
-    if sha256_file(output / "model.safetensors") != args.expected_weights_sha256:
+    checksums = verify_model_directory(output)
+    if checksums["model.safetensors"] != args.expected_weights_sha256:
         raise RuntimeError("model weights differ from the locked public release")
-    if sha256_file(output / "bundle.json") != args.expected_bundle_sha256:
+    if checksums["bundle.json"] != args.expected_bundle_sha256:
         raise RuntimeError("model bundle differs from the locked public release")
 
     source_files = files(source)

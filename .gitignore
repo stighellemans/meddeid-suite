@@ -38,6 +38,7 @@ scripts/*
 !scripts/release_requirements.py
 !scripts/verify_release_candidate.py
 !scripts/verify_release.py
+!scripts/model_checksums.py
 !scripts/verify_new_researcher_pilot.py
 !scripts/prepare_english_publication.py
 !scripts/prepare_model_license_correction.py

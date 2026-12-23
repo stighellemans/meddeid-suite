@@ -13,10 +13,12 @@ import tarfile
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
 import yaml
+from model_checksums import MANIFEST, sha256_file, verify_manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK_PATH = ROOT / "suite-lock.yaml"
@@ -33,19 +35,23 @@ def require(condition: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
-def read_json(url: str) -> dict:
+def read_bytes(url: str) -> bytes:
     for attempt in range(3):
         try:
             request = urllib.request.Request(
                 url, headers={"User-Agent": "meddeid-release-verifier/1"}
             )
             with urllib.request.urlopen(request, timeout=60) as response:
-                return json.load(response)
+                return response.read()
         except (urllib.error.URLError, TimeoutError, ConnectionError):
             if attempt == 2:
                 raise
             time.sleep(2**attempt)
     raise AssertionError("unreachable")
+
+
+def read_json(url: str) -> dict:
+    return json.loads(read_bytes(url))
 
 
 def remote_sha256(url: str) -> str:
@@ -64,14 +70,6 @@ def remote_sha256(url: str) -> str:
                 raise
             time.sleep(2**attempt)
     raise AssertionError("unreachable")
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
 
 
 def verify_licensing_policy(lock: dict) -> None:
@@ -194,6 +192,47 @@ def verify_hosted_demo(demo: dict, live: dict) -> None:
         require(space["private"] is False, f"{label} demo is not public")
 
 
+def verify_model_snapshot(repository: str, revision: str | None = None) -> dict[str, str]:
+    endpoint = f"https://huggingface.co/api/models/{repository}"
+    if revision is not None:
+        require(SHA40.fullmatch(revision) is not None, f"{repository}: invalid model revision")
+        endpoint += f"/revision/{revision}"
+    api = read_json(f"{endpoint}?blobs=true")
+    sha = api["sha"]
+    require(api["id"] == repository and not api["private"], f"{repository}: expected public model")
+    require(SHA40.fullmatch(sha) is not None, f"{repository}: invalid snapshot SHA")
+    if revision is not None:
+        require(sha == revision, f"{repository}: model revision differs")
+
+    # Resolve the live branch only once, even if a publication happens during CI.
+    source = f"{repository}@{sha}"
+    base = f"https://huggingface.co/{repository}/resolve/{sha}/"
+    files = {item["rfilename"]: item for item in api["siblings"]}
+    require(MANIFEST in files, f"{source}: missing {MANIFEST}")
+
+    def digest(name: str) -> str:
+        # The Hub exposes the SHA-256 of LFS content, not the Git pointer.
+        lfs = files[name].get("lfs") or {}
+        if lfs.get("sha256"):
+            return lfs["sha256"]
+        return remote_sha256(f"{base}{urllib.parse.quote(name)}?download=true")
+
+    manifest = read_bytes(f"{base}{MANIFEST}?download=true")
+    checksums = verify_manifest(source, manifest, set(files), digest)
+    print(f"{source}: verified {len(checksums)} model files")
+    return checksums
+
+
+def verify_locked_model(model: dict) -> None:
+    repository = model["repository"]
+    checksums = verify_model_snapshot(repository, str(model["revision"]))
+    for kind in ("weights", "bundle"):
+        require(
+            checksums[model[f"{kind}_artifact"]] == model[f"{kind}_sha256"],
+            f"{repository}: {kind} hash differs from suite lock",
+        )
+
+
 def verify_hugging_face(lock: dict) -> None:
     for name, dataset in lock["datasets"].items():
         revision = str(dataset["revision"])
@@ -207,15 +246,8 @@ def verify_hugging_face(lock: dict) -> None:
         )
     if "models" in lock:
         for name, model in lock["models"].items():
-            revision = str(model["revision"])
-            require(
-                SHA40.fullmatch(revision) is not None, f"{name}: invalid model revision"
-            )
-            api = read_json(
-                f"https://huggingface.co/api/models/{model['repository']}/revision/"
-                f"{revision}?blobs=true"
-            )
-            require(api["sha"] == revision, f"{name}: model revision differs")
+            verify_locked_model(model)
+            revision = model["revision"]
             tag = str(model["tag"])
             tag_output = subprocess.check_output(
                 [
@@ -246,30 +278,9 @@ def verify_hugging_face(lock: dict) -> None:
                 DOI.fullmatch(str(model.get("doi", ""))) is not None,
                 f"{name}: invalid model DOI",
             )
-            siblings = {item["rfilename"]: item for item in api["siblings"]}
-            weights = siblings[model["weights_artifact"]]
-            lfs = weights.get("lfs") or {}
-            if lfs.get("sha256"):
-                require(
-                    lfs["sha256"] == model["weights_sha256"],
-                    f"{name}: weights hash differs",
-                )
-            else:
-                weights_url = (
-                    f"https://huggingface.co/{model['repository']}/resolve/"
-                    f"{revision}/{model['weights_artifact']}?download=true"
-                )
-                require(
-                    remote_sha256(weights_url) == model["weights_sha256"],
-                    f"{name}: weights hash differs",
-                )
             bundle_url = (
                 f"https://huggingface.co/{model['repository']}/resolve/"
                 f"{revision}/{model['bundle_artifact']}?download=true"
-            )
-            require(
-                remote_sha256(bundle_url) == model["bundle_sha256"],
-                f"{name}: bundle hash differs",
             )
             bundle = read_json(bundle_url)
             require(
@@ -439,10 +450,21 @@ def verify_archive(lock: dict, *, allow_candidate: bool) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--allow-candidate", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--allow-candidate", action="store_true")
+    mode.add_argument(
+        "--live-models", action="store_true",
+        help="only check the latest public model manifests, independently of release pins",
+    )
     parser.add_argument("--lock", type=Path, default=LOCK_PATH)
     args = parser.parse_args()
     lock = yaml.safe_load(args.lock.read_text(encoding="utf-8"))
+    models = lock["models"] if "models" in lock else {"default": lock["model"]}
+    if args.live_models:
+        require(bool(models), "no public models in lock")
+        for model in models.values():
+            verify_model_snapshot(model["repository"])
+        return
     require(
         lock["lock_format"] in {"meddeid.suite-lock.v1", "meddeid.suite-lock.v2"},
         "unsupported lock format",
@@ -453,7 +475,6 @@ def main() -> None:
     if lock["status"] != "released":
         require(args.allow_candidate, "suite lock is not released")
     verify_licensing_policy(lock)
-    models = lock["models"] if "models" in lock else {"default": lock["model"]}
     for name, model in models.items():
         require(
             SHA256.fullmatch(model["weights_sha256"]) is not None,
