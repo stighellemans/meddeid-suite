@@ -120,6 +120,13 @@ GitHub Actions runs this from a clean Ubuntu environment and verifies the
 released containers by immutable digest. The six-note fixture is wholly
 synthetic and tests plumbing, not scientific model quality.
 
+The verifier checks both the exact Space revision in the published suite lock
+and the current public deployment in [release/hosted-demo.yaml](release/hosted-demo.yaml).
+After a planned demo update, review the deployed commit and update the
+deployment record separately. A different live revision, an unavailable
+release snapshot or a private Space fails verification. Published suite
+locks remain unchanged.
+
 ## Safety
 
 Local execution reduces data movement but does not guarantee anonymity.

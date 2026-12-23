@@ -178,6 +178,22 @@ def verify_git_components(lock: dict) -> None:
     print("GitHub release tags verified")
 
 
+def verify_hosted_demo(demo: dict, live: dict) -> None:
+    """Check both the immutable release snapshot and the reviewed deployment."""
+    repository = demo["repository"]
+    require(live["repository"] == repository, "hosted demo repository differs")
+    api = f"https://huggingface.co/api/spaces/{repository}"
+    for label, expected, endpoint in (
+        ("released", demo["revision"], f"{api}/revision/{demo['revision']}"),
+        ("live", live["revision"], api),
+    ):
+        require(SHA40.fullmatch(str(expected)) is not None, f"invalid {label} demo revision")
+        space = read_json(endpoint)
+        require(space["id"] == repository, f"{label} demo repository differs")
+        require(space["sha"] == expected, f"{label} demo revision differs")
+        require(space["private"] is False, f"{label} demo is not public")
+
+
 def verify_hugging_face(lock: dict) -> None:
     for name, dataset in lock["datasets"].items():
         revision = str(dataset["revision"])
@@ -272,9 +288,8 @@ def verify_hugging_face(lock: dict) -> None:
             "model base encoder differs",
         )
     demo = lock["hosted_demo"]
-    space = read_json(f"https://huggingface.co/api/spaces/{demo['repository']}")
-    require(space["sha"] == demo["revision"], "hosted demo revision differs")
-    require(space["private"] is False, "hosted demo is not public")
+    live = yaml.safe_load((ROOT / "release/hosted-demo.yaml").read_text(encoding="utf-8"))
+    verify_hosted_demo(demo, live)
     collection = lock["hugging_face_collection"]
     collection_payload = read_json(
         f"https://huggingface.co/api/collections/{collection['slug']}"
