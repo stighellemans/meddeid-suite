@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from verify_release import verify_locked_model
 from verify_release_candidate import validate_structure
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -216,6 +217,8 @@ def main() -> None:
         ]
         if pending:
             raise RuntimeError(f"cannot release while gates are pending: {pending}")
+        for model in resolved["models"].values():
+            verify_locked_model(model)
         resolved["status"] = "released"
         resolved["released_at"] = datetime.now(UTC).date().isoformat()
     validate_structure(resolved, require_published=args.release)

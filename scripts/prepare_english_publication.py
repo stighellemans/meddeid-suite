@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import copy
-import hashlib
 import json
 import shutil
 import zipfile
@@ -13,6 +12,7 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from model_checksums import sha256_file, verify_model_directory
 
 SUITE = Path(__file__).resolve().parents[1]
 ROOT = SUITE / "publication-english"
@@ -39,14 +39,6 @@ EXPECTED = {
     "model_weights_sha256": "545ebc71a235d471ba7f2fefca341704fe6aed33df4fb5b46ab9adef3e139bcc",
     "base_encoder_revision": "e2da8e2f811d1448a5b465c236feacd80ffbac7b",
 }
-
-
-def sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 def json_rows(path: Path):
@@ -295,6 +287,7 @@ def build_model_repo(target: Path, verified: dict[str, Any]) -> None:
         },
     )
     write_checksums(target)
+    verify_model_directory(target)
 
 
 def deterministic_zip(source: Path, destination: Path) -> None:

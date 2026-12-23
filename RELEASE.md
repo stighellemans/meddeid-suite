@@ -13,6 +13,32 @@ artifacts keep each download free of frameworks and weights the operator is not
 using. End users select hardware, model revision, and language profile;
 release metadata connects those choices to the correct internal artifacts.
 
+## Model publication checks
+
+For every model upload, including a model card edit, prepare the complete
+snapshot with the actual weights. Regenerate `CHECKSUMS.sha256` after the final
+edit. The English publication and model licence correction scripts verify the
+directories they prepare. Check any further edits before uploading.
+
+```bash
+python scripts/model_checksums.py /path/to/complete-model-directory
+```
+
+Each line contains a lowercase SHA-256 digest, two spaces and a relative path.
+Cover every published file except `.gitattributes` and the manifest itself.
+Upload changed files and the manifest in one commit. Keep release tags intact.
+After upload, check the current public revision of each model.
+
+```bash
+python scripts/verify_release.py --live-models
+```
+
+The Public release workflow runs this check on pull requests, pushes to
+`main` and manual runs. It resolves each repository once and checks files at
+that commit, using the Hub's SHA-256 metadata for LFS objects. The release
+finalizer with `--release` and the full release verifier separately check the
+pinned manifests and compare weights and bundles with the suite lock.
+
 ## 1. Freeze and validate the candidate
 
 Only `repos/meddeid` is source for the current inference, API, gateway,
