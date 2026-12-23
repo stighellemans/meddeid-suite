@@ -47,3 +47,5 @@ scripts/*
 pilots/*
 !pilots/new-researcher-v1/
 !pilots/new-researcher-v1/**
+
+!scripts/verify-pdf-viewer.mjs

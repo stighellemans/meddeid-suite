@@ -1,0 +1,8 @@
+# Optional overlay for local checkouts with the MedDeID PDF source available.
+services:
+  annotate:
+    build:
+      additional_contexts:
+        pdf_source: ./repos/meddeid-pdf
+      args:
+        BUILD_VARIANT: build-with-pdf

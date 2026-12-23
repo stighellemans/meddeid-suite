@@ -56,6 +56,32 @@ version-specific Hugging Face DOIs. The English language component, synthetic
 corpus, human-reviewed benchmark, and synthetic model are public and pinned in
 the 0.3.1 lock. Bare `en` is not a valid profile selection.
 
+## Local PDF preview
+
+`repos/meddeid-pdf` is an independent Git checkout for the temporary PDF
+viewer. It owns the JavaScript component, rendering worker, shortcuts,
+review and export tests, and standalone browser app. MedDeID Annotate and
+the local Blazor application in `repos/meddeid-dotnet` consume one build of
+`@meddeid/pdf-viewer`. These preview integrations are outside the published
+suite 0.3.1 lock.
+
+With the PDF, Annotate, Core and .NET repositories under `repos/`, Node 22+
+and the .NET 10 SDK, build from the coordinator root:
+
+```sh
+(cd repos/meddeid-pdf && npm ci && npm run build)
+(cd repos/meddeid-annotate && npm ci && npm run build)
+dotnet build repos/meddeid-dotnet/src/MedDeID.PdfViewer -c Release
+node scripts/verify-pdf-viewer.mjs
+```
+
+The check compares the shared browser assets byte for byte and validates
+the PDF shortcuts and taxonomy against the suite. Run `npm run dev` in
+`repos/meddeid-pdf` to edit the standalone UI or
+`dotnet run --project repos/meddeid-dotnet/src/MedDeID.PdfViewer` from here
+for Blazor. The [workspace preview](ANNOTATION_WORKSPACE_PREVIEW.md)
+also exposes the PDF viewer in Annotate. Use synthetic data for testing.
+
 ## Public release endpoints
 
 - English model: [`stighellemans/meddeid-english-synth`](https://huggingface.co/stighellemans/meddeid-english-synth)
