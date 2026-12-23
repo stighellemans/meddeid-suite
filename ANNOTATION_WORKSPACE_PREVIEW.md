@@ -14,12 +14,13 @@ Open Annotate at <http://127.0.0.1:5186>, Subannotate at <http://127.0.0.1:5187>
 
 Frontend edits reload automatically. Restart the command after server changes. Ctrl+C stops the preview. Run `npm ci` in each app checkout first if dependencies are missing. Ports 5186–5188 and 8890–8892 must be available.
 
-## Optional PDF viewer
+## Optional document viewer
 
 Build `repos/meddeid-pdf` with `npm ci` and `npm run build` before starting
-the local preview. The **PDF** link opens a separate temporary tab at
-`http://127.0.0.1:5186/pdf/`. Closing the PDF discards its annotations. The
-viewer keeps PDF content out of the persistent JSONL workspace.
+the local preview. The **Documentviewer** link opens a separate temporary tab at
+`http://127.0.0.1:5186/pdf/`. Use a synthetic PDF, scan, XML, HL7, JSON or text file,
+or paste plain text. Closing the document discards its annotations. The
+viewer keeps document content out of the persistent JSONL workspace.
 
 For Docker, add the local overlay to build the same component from source:
 

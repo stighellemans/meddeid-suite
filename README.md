@@ -56,10 +56,13 @@ version-specific Hugging Face DOIs. The English language component, synthetic
 corpus, human-reviewed benchmark, and synthetic model are public and pinned in
 the 0.3.1 lock. Bare `en` is not a valid profile selection.
 
-## Local PDF preview
+## Local document viewer preview
 
-`repos/meddeid-pdf` is an independent Git checkout for the temporary PDF
-viewer. It owns the JavaScript component, rendering worker, shortcuts,
+[MedDeID PDF](https://github.com/stighellemans/meddeid-pdf) is an independent
+Git checkout at `repos/meddeid-pdf`. The shared document viewer supports PDF,
+scans, plain text, XML, JSON and medical messages (KMEHR, CDA, FHIR and HL7 v2).
+Export creates a new PDF from reviewed page images. The repository owns
+the JavaScript component, rendering worker, shortcuts,
 review and export tests, and standalone browser app. MedDeID Annotate and
 the local Blazor application in `repos/meddeid-dotnet` consume one build of
 `@meddeid/pdf-viewer`. These preview integrations are outside the published
@@ -76,11 +79,11 @@ node scripts/verify-pdf-viewer.mjs
 ```
 
 The check compares the shared browser assets byte for byte and validates
-the PDF shortcuts and taxonomy against the suite. Run `npm run dev` in
+the viewer shortcuts and taxonomy against the suite. Run `npm run dev` in
 `repos/meddeid-pdf` to edit the standalone UI or
 `dotnet run --project repos/meddeid-dotnet/src/MedDeID.PdfViewer` from here
 for Blazor. The [workspace preview](ANNOTATION_WORKSPACE_PREVIEW.md)
-also exposes the PDF viewer in Annotate. Use synthetic data for testing.
+also exposes the document viewer in Annotate. Use synthetic data for testing.
 
 ## Public release endpoints
 
@@ -116,6 +119,13 @@ python scripts/verify_new_researcher_pilot.py --installed-packages --full
 GitHub Actions runs this from a clean Ubuntu environment and verifies the
 released containers by immutable digest. The six-note fixture is wholly
 synthetic and tests plumbing, not scientific model quality.
+
+The verifier checks both the exact Space revision in the published suite lock
+and the current public deployment in [release/hosted-demo.yaml](release/hosted-demo.yaml).
+After a planned demo update, review the deployed commit and update the
+deployment record separately. A different live revision, an unavailable
+release snapshot or a private Space fails verification. Published suite
+locks remain unchanged.
 
 ## Safety
 

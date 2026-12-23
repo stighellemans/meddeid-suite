@@ -1,0 +1,3 @@
+# Live deployment reviewed separately from previously released suite locks.
+repository: stighellemans/meddeid-demo
+revision: 9488f6d10b9fa22a5ea2feac29ddcd8861f734dd
